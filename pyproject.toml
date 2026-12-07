@@ -1,0 +1,31 @@
+[project]
+name = "techfix-erp"
+version = "0.1.0"
+description = "TechFix ERP — Sistema Integrado de Gestão para Assistência Técnica de Informática e Eletrônicos (UFAPE SIT 2026.2)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "streamlit[auth]>=1.42.0",
+    "Authlib>=1.3.2",
+    "httpx>=0.24.1",
+    "SQLAlchemy>=2.0.36",
+    "psycopg[binary]>=3.2.3",
+    "alembic>=1.14.0",
+    "python-dotenv>=1.0.1",
+    "fpdf2>=2.8.1",
+    "pandas>=2.2.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
