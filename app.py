@@ -116,13 +116,14 @@ def _render_unified_top_bar(
         cols = st.columns([1.8, 1.0, 1.15, 1.25, 1.15, 1.1, 0.55], gap="small", vertical_alignment="center")
 
         with cols[0]:
-            st.html(
-                f'<a href="/" target="_self" class="tf-brand-link" aria-label="Ir para o início — {html.escape(app_name)}">'
-                f'<div class="tf-topbar-brand">'
-                f'<span class="tf-brand-mark" aria-hidden="true">TF</span>'
-                f'<div><div class="tf-brand-name">{html.escape(app_name)}</div></div>'
-                f"</div></a>"
-            )
+            if st.button(
+                app_name,
+                icon=":material/build_circle:",
+                type="tertiary",
+                help="Ir para o Início",
+                key="top_brand_home",
+            ):
+                st.switch_page(pages_by_path["home"])
 
         for idx, (title, icon, url_path, _fn) in enumerate(specs, start=1):
             page_obj = pages_by_path[url_path]
@@ -156,11 +157,15 @@ def _render_icon_rail_sidebar(
 ) -> None:
     with st.sidebar:
         if collapsed:
-            st.html(
-                '<div style="display:flex; justify-content:center; margin-bottom:0.45rem;">'
-                '<a href="/" target="_self" class="tf-brand-link" aria-label="Ir para o início — TechFix ERP" title="Ir para o Início">'
-                '<span class="tf-brand-mark">TF</span></a></div>'
-            )
+            if st.button(
+                "",
+                icon=":material/build_circle:",
+                help="Ir para o Início — TechFix ERP",
+                type="tertiary",
+                width="stretch",
+                key="rail_brand_home_col",
+            ):
+                st.switch_page(pages_by_path["home"])
             if st.button(
                 "",
                 icon=":material/chevron_right:",
@@ -174,14 +179,15 @@ def _render_icon_rail_sidebar(
         else:
             h1, h2 = st.columns([3.2, 1], vertical_alignment="center")
             with h1:
-                st.html(
-                    f'<a href="/" target="_self" class="tf-brand-link" aria-label="Ir para o início — {html.escape(app_name)}">'
-                    f'<div class="tf-topbar-brand">'
-                    f'<span class="tf-brand-mark" aria-hidden="true">TF</span>'
-                    f'<div><div class="tf-brand-name">{html.escape(app_name)}</div>'
-                    f'<div class="tf-brand-sub">{html.escape(user.perfil)}</div></div>'
-                    f"</div></a>"
-                )
+                if st.button(
+                    app_name,
+                    icon=":material/build_circle:",
+                    help="Ir para o Início",
+                    type="tertiary",
+                    width="stretch",
+                    key="rail_brand_home_exp",
+                ):
+                    st.switch_page(pages_by_path["home"])
             with h2:
                 if st.button(
                     "",

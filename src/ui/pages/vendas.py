@@ -377,8 +377,16 @@ def _render_nova_venda(user: Usuario) -> None:
         parcelas = r1c4.number_input("Parcelas", min_value=1, max_value=12, value=1, step=1)
 
         r2c1, r2c2, r2c3 = st.columns(3)
-        faturar = r2c1.checkbox("Faturar agora (baixa Estoque + gera Financeiro)", value=True)
-        liquidar = r2c2.checkbox("Já recebido à vista (lança no Fluxo de Caixa)", value=True)
+        faturar = r2c1.checkbox(
+            "Faturar agora",
+            value=True,
+            help="Dá baixa no Estoque e gera Contas a Receber automaticamente",
+        )
+        liquidar = r2c2.checkbox(
+            "Recebido à vista",
+            value=True,
+            help="Lança o recebimento imediatamente no Fluxo de Caixa",
+        )
         conta_lbl = r2c3.selectbox("Conta para Recebimento", list(c_map.keys()))
 
         venc = st.date_input("1º Vencimento (se a prazo)", value=date.today())
