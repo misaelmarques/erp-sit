@@ -14,6 +14,7 @@ from src.repositories.cadastro_repo import CadastroRepository
 from src.repositories.financeiro_repo import FinanceiroRepository
 from src.repositories.os_repo import OSRepository
 from src.repositories.usuario_repo import UsuarioRepository
+from src.services.cadastro_service import CadastroService
 from src.services.comprovante_service import gerar_pdf_os
 from src.services.exceptions import DomainError
 from src.services.financeiro_service import FinanceiroService
@@ -27,18 +28,33 @@ def render(user: Usuario) -> None:
         "Operacional — Ordens de Serviço (OS)",
         "Gestão completa da assistência técnica: abertura, diagnóstico, serviços, consumo de peças (baixa automática no Estoque), histórico de SLA e faturamento integrado.",
     )
+    render_os_hub(user)
 
-    secao = st.segmented_control(
-        "Seção Operacional",
-        options=["Ordens de Serviço", "Abrir Nova OS"],
-        default="Ordens de Serviço",
-        label_visibility="collapsed",
-    ) or "Ordens de Serviço"
 
-    if secao == "Ordens de Serviço":
-        _render_painel_os(user)
-    else:
-        _render_nova_os(user)
+def render_os_hub(user: Usuario) -> None:
+    """Visão unificada de Ordens de Serviço + Abrir Nova OS (com cadastro rápido de equipamento)."""
+    top_l, top_r = st.columns([3.2, 1.2], vertical_alignment="center")
+    with top_l:
+        st.markdown("#### Ordens de Serviço")
+    with top_r:
+        if can_write(user):
+            aberto = st.session_state.get("show_nova_os", False)
+            if st.button(
+                "Fechar Nova OS" if aberto else "Abrir Nova OS",
+                icon=":material/close:" if aberto else ":material/add_circle:",
+                type="secondary" if aberto else "primary",
+                width="stretch",
+                key="toggle_nova_os_btn",
+            ):
+                st.session_state["show_nova_os"] = not aberto
+                st.rerun()
+
+    if st.session_state.get("show_nova_os", False) and can_write(user):
+        with st.container(border=True):
+            _render_nova_os(user)
+        st.write("")
+
+    _render_painel_os(user)
 
 
 def _render_painel_os(user: Usuario) -> None:
@@ -151,35 +167,18 @@ def _render_painel_os(user: Usuario) -> None:
             st.caption("Nenhum serviço lançado.")
 
         if editavel and servicos_cat:
-            s_map = {
-                f"{s.codigo} — {s.nome} ({fmt_brl(s.preco_padrao)})": s
-                for s in servicos_cat
-            }
-            s_labels = list(s_map.keys())
-            s_sel_key = f"os_srv_sel_{os_obj.id}"
-            s_vlr_key = f"os_srv_vlr_{os_obj.id}"
-            if st.session_state.get(s_sel_key) not in s_map:
-                st.session_state[s_sel_key] = s_labels[0]
-
-            def _sync_srv_vlr() -> None:
-                esc = s_map.get(st.session_state.get(s_sel_key, ""))
-                if esc is not None:
-                    st.session_state[s_vlr_key] = float(esc.preco_padrao)
-
-            if s_vlr_key not in st.session_state:
-                _sync_srv_vlr()
-
-            with st.container(border=True):
-                s_lbl = st.selectbox(
-                    "Serviço", s_labels, key=s_sel_key, on_change=_sync_srv_vlr
-                )
-                s_sel = s_map[s_lbl]
+            with st.form(f"form_add_srv_os_{os_obj.id}", clear_on_submit=True):
+                s_map = {
+                    f"{s.codigo} — {s.nome} ({fmt_brl(s.preco_padrao)})": s
+                    for s in servicos_cat
+                }
+                s_sel = s_map[st.selectbox("Serviço", list(s_map.keys()))]
                 sc1, sc2 = st.columns(2)
-                qtd_s = sc1.number_input("Qtd", min_value=1, value=1, step=1, key=f"os_srv_qtd_{os_obj.id}")
+                qtd_s = sc1.number_input("Qtd", min_value=1, value=1, step=1)
                 vlr_s = sc2.number_input(
-                    "Valor Unit. (R$)", min_value=0.0, step=10.0, format="%.2f", key=s_vlr_key
+                    "Valor Unit. (R$)", min_value=0.0, value=float(s_sel.preco_padrao), step=10.0
                 )
-                if st.button("Adicionar Serviço", icon=":material/add:", type="primary", key=f"btn_add_srv_{os_obj.id}"):
+                if st.form_submit_button("Adicionar Serviço"):
                     try:
                         with get_session() as session:
                             OSService(session).adicionar_servico(
@@ -217,35 +216,18 @@ def _render_painel_os(user: Usuario) -> None:
             st.caption("Nenhuma peça aplicada.")
 
         if editavel and produtos_cat:
-            p_map = {
-                f"{p.sku} — {p.nome} (Saldo: {p.estoque_atual} | {fmt_brl(p.preco_venda)})": p
-                for p in produtos_cat
-            }
-            p_labels = list(p_map.keys())
-            p_sel_key = f"os_peca_sel_{os_obj.id}"
-            p_vlr_key = f"os_peca_vlr_{os_obj.id}"
-            if st.session_state.get(p_sel_key) not in p_map:
-                st.session_state[p_sel_key] = p_labels[0]
-
-            def _sync_peca_vlr() -> None:
-                esc = p_map.get(st.session_state.get(p_sel_key, ""))
-                if esc is not None:
-                    st.session_state[p_vlr_key] = float(esc.preco_venda)
-
-            if p_vlr_key not in st.session_state:
-                _sync_peca_vlr()
-
-            with st.container(border=True):
-                p_lbl = st.selectbox(
-                    "Peça/Produto", p_labels, key=p_sel_key, on_change=_sync_peca_vlr
-                )
-                p_sel = p_map[p_lbl]
+            with st.form(f"form_add_peca_os_{os_obj.id}", clear_on_submit=True):
+                p_map = {
+                    f"{p.sku} — {p.nome} (Saldo: {p.estoque_atual} | {fmt_brl(p.preco_venda)})": p
+                    for p in produtos_cat
+                }
+                p_sel = p_map[st.selectbox("Peça/Produto", list(p_map.keys()))]
                 pc1, pc2 = st.columns(2)
-                qtd_p = pc1.number_input("Qtd", min_value=1, value=1, step=1, key=f"os_peca_qtd_{os_obj.id}")
+                qtd_p = pc1.number_input("Qtd", min_value=1, value=1, step=1)
                 vlr_p = pc2.number_input(
-                    "Valor Unit. (R$)", min_value=0.0, step=10.0, format="%.2f", key=p_vlr_key
+                    "Valor Unit. (R$)", min_value=0.0, value=float(p_sel.preco_venda), step=10.0
                 )
-                if st.button("Aplicar Peça (Baixa Estoque)", icon=":material/add:", type="primary", key=f"btn_add_peca_{os_obj.id}"):
+                if st.form_submit_button("Aplicar Peça (Baixa Estoque)"):
                     try:
                         with get_session() as session:
                             OSService(session).adicionar_peca(
@@ -361,7 +343,7 @@ def _render_painel_os(user: Usuario) -> None:
             )
 
 
-def _render_nova_os(user: Usuario) -> None:
+def _render_nova_os(user: Usuario, preselected_cliente_id: int | None = None, key_prefix: str = "os") -> None:
     if not can_write(user):
         st.info("Perfil VISUALIZADOR não pode abrir Ordens de Serviço.")
         return
@@ -372,23 +354,56 @@ def _render_nova_os(user: Usuario) -> None:
         usuarios = UsuarioRepository(session).list_all(only_active=True)
 
     if not clientes:
-        st.warning("Cadastre ao menos um cliente e equipamento primeiro.")
+        st.warning("Cadastre ao menos um cliente primeiro.")
         return
 
-    cli_map = {f"#{c.id} — {c.nome}": c.id for c in clientes}
-    cli_lbl = st.selectbox("Cliente *", list(cli_map.keys()), key="nova_os_cli")
-    cli_id = cli_map[cli_lbl]
+    if preselected_cliente_id is not None:
+        cli_id = preselected_cliente_id
+    else:
+        cli_map = {f"#{c.id} — {c.nome}": c.id for c in clientes}
+        cli_lbl = st.selectbox("Cliente *", list(cli_map.keys()), key=f"{key_prefix}_nova_os_cli")
+        cli_id = cli_map[cli_lbl]
 
     with get_session() as session:
         equipamentos = CadastroRepository(session).list_equipamentos(
             cliente_id=cli_id, only_active=True
         )
 
+    # Cadastro rápido de equipamento inline para o cliente selecionado
+    with st.expander("Cadastrar novo equipamento para este cliente", expanded=not bool(equipamentos)):
+        with st.form(f"{key_prefix}_form_eq_inline_{cli_id}", clear_on_submit=True):
+            ec1, ec2, ec3 = st.columns(3)
+            e_tipo = ec1.selectbox(
+                "Tipo *",
+                ["Notebook", "Smartphone", "Desktop", "Monitor", "Tablet", "Console", "Outro"],
+            )
+            e_marca = ec2.text_input("Marca *", placeholder="Ex: Dell, Apple, Lenovo")
+            e_modelo = ec3.text_input("Modelo *", placeholder="Ex: Inspiron 15 3520")
+            ec4, ec5 = st.columns(2)
+            e_ns = ec4.text_input("Número de Série / IMEI")
+            e_acess = ec5.text_input("Acessórios", placeholder="Ex: Carregador original")
+            if st.form_submit_button("Salvar Equipamento"):
+                try:
+                    with get_session() as session:
+                        CadastroService(session).criar_equipamento(
+                            user,
+                            cliente_id=cli_id,
+                            tipo=e_tipo,
+                            marca=e_marca,
+                            modelo=e_modelo,
+                            numero_serie=e_ns,
+                            acessorios_padrao=e_acess,
+                        )
+                    st.success("Equipamento cadastrado e pronto para seleção!")
+                    st.rerun()
+                except DomainError as exc:
+                    show_error(exc)
+
     if not equipamentos:
-        st.warning("Este cliente não possui equipamento cadastrado. Cadastre em Cadastros → Equipamentos.")
+        st.info("Cadastre um equipamento acima para continuar a abertura da OS.")
         return
 
-    with st.form("form_abrir_os", clear_on_submit=True):
+    with st.form(f"{key_prefix}_form_abrir_os_{cli_id}", clear_on_submit=True):
         eq_map = {f"#{e.id} — {e.descricao_curta}": e.id for e in equipamentos}
         tec_map = {f"{u.nome} ({u.perfil})": u.id for u in usuarios}
         c1, c2, c3 = st.columns([2, 1, 1.5])
@@ -411,6 +426,7 @@ def _render_nova_os(user: Usuario) -> None:
                         prioridade=prio,
                         tecnico_id=tec_map[tec_lbl],
                     )
+                st.session_state["show_nova_os"] = False
                 st.success(f"Ordem de Serviço {os_obj.numero} aberta com sucesso!")
                 st.rerun()
             except DomainError as exc:

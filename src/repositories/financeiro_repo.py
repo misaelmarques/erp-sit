@@ -53,6 +53,7 @@ class FinanceiroRepository:
         status: str | None = None,
         origem_modulo: str | None = None,
         origem_id: int | None = None,
+        cliente_id: int | None = None,
         vencimento_inicio: date | None = None,
         vencimento_fim: date | None = None,
         limit: int = 300,
@@ -75,6 +76,8 @@ class FinanceiroRepository:
             stmt = stmt.where(TituloFinanceiro.origem_modulo == origem_modulo)
         if origem_id is not None:
             stmt = stmt.where(TituloFinanceiro.origem_id == origem_id)
+        if cliente_id is not None:
+            stmt = stmt.where(TituloFinanceiro.cliente_id == cliente_id)
         if vencimento_inicio is not None:
             stmt = stmt.where(TituloFinanceiro.data_vencimento >= vencimento_inicio)
         if vencimento_fim is not None:

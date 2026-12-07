@@ -76,9 +76,46 @@ def inject_theme_css(*, nav_mode: str = "top", rail_collapsed: bool = False) -> 
         #MainMenu, footer {{
             visibility: hidden;
         }}
-        /* Remove a dica "Press Enter to submit form" / "Press Enter to apply" dos inputs */
+        /* Remove o aviso "Press Enter to submit form" / "Press Enter to apply" nos campos */
         div[data-testid="InputInstructions"] {{
             display: none !important;
+        }}
+
+        /* Barra de sub-navegação estilizada (pills mais limpos e legíveis) */
+        div[data-testid="stSegmentedControl"] button {{
+            border-radius: 9px !important;
+            padding: 0.45rem 0.95rem !important;
+            font-weight: 600 !important;
+            font-size: 0.88rem !important;
+        }}
+
+        /* Card de cabeçalho da Visão 360° do Cliente */
+        .tf-client-banner {{
+            background: linear-gradient(135deg, #0F766E 0%, #115E59 100%);
+            color: #FFFFFF;
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 0.9rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+        }}
+        .tf-client-banner h3 {{
+            margin: 0;
+            color: #FFFFFF !important;
+            font-size: 1.18rem;
+            font-weight: 700;
+        }}
+        .tf-client-banner p {{
+            margin: 0.2rem 0 0 0;
+            color: #CCFBF1;
+            font-size: 0.85rem;
+        }}
+        .tf-cart-row {{
+            padding: 0.45rem 0.65rem;
+            border-bottom: 1px solid #EDF2F3;
         }}
 
         /* Fundo e espaçamento principal responsivo */
