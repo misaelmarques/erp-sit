@@ -20,14 +20,163 @@ from src.repositories.financeiro_repo import FinanceiroRepository
 from src.repositories.os_repo import OSRepository
 from src.repositories.venda_repo import VendaRepository
 from src.services.cadastro_service import CadastroService
-from src.services.comprovante_service import gerar_pdf_venda
+from src.services.comprovante_service import gerar_pdf_os, gerar_pdf_venda
 from src.services.exceptions import DomainError
-from src.ui.components import fmt_brl, fmt_date, fmt_dt, kpi_grid, show_error
+from src.ui.components import fmt_brl, fmt_date, fmt_dt, kpi_grid, show_error, status_badge
 from src.ui.pages.operacional import _render_nova_os
 
 
+@st.dialog("Detalhes da Ordem de Serviço", width="large")
+def abrir_modal_os(os_id: int) -> None:
+    """Modal completo com motivo/defeito, diagnóstico, solução, serviços, peças, SLA e PDF."""
+    with get_session() as session:
+        os_obj = OSRepository(session).get_os(os_id)
+
+    if os_obj is None:
+        st.error("Ordem de Serviço não encontrada.")
+        return
+
+    tone = (
+        "success"
+        if os_obj.status in {StatusOS.CONCLUIDA.value, StatusOS.FATURADA.value}
+        else ("danger" if os_obj.status == StatusOS.CANCELADA.value else "amber")
+    )
+    st.html(
+        f'<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">'
+        f'<div><strong style="font-size:1.15rem; color:#0F1D22;">{html.escape(os_obj.numero)}</strong> '
+        f'{status_badge(os_obj.status, tone)} {status_badge(os_obj.prioridade, "neutral")}</div>'
+        f'<span style="font-size:0.84rem; color:#475B63;">Abertura: {fmt_dt(os_obj.aberta_em)}</span>'
+        f"</div>"
+    )
+
+    c1, c2, c3 = st.columns(3)
+    c1.markdown(f"**Cliente:** {os_obj.cliente.nome if os_obj.cliente else '-'}")
+    c2.markdown(f"**Equipamento:** {os_obj.equipamento.descricao_curta if os_obj.equipamento else '-'}")
+    c3.markdown(f"**Técnico:** {os_obj.tecnico.nome if os_obj.tecnico else '-'}")
+
+    with st.container(border=True):
+        st.markdown(f"**Motivo / Defeito Relatado:**\n\n{os_obj.defeito_relatado}")
+        if os_obj.diagnostico_tecnico:
+            st.markdown(f"**Diagnóstico Técnico:**\n\n{os_obj.diagnostico_tecnico}")
+        if os_obj.solucao_aplicada:
+            st.markdown(f"**Solução Aplicada:**\n\n{os_obj.solucao_aplicada}")
+
+    col_s, col_p = st.columns(2)
+    with col_s:
+        st.markdown("**Serviços Executados**")
+        if os_obj.servicos:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Serviço": s.servico.nome if s.servico else s.servico_id,
+                            "Qtd": s.quantidade,
+                            "Subtotal": fmt_brl(s.subtotal),
+                        }
+                        for s in os_obj.servicos
+                    ]
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+        else:
+            st.caption("Nenhum serviço lançado.")
+
+    with col_p:
+        st.markdown("**Peças Aplicadas**")
+        if os_obj.pecas:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Peça": f"{p.produto.sku} — {p.produto.nome}" if p.produto else p.produto_id,
+                            "Qtd": p.quantidade,
+                            "Subtotal": fmt_brl(p.subtotal),
+                        }
+                        for p in os_obj.pecas
+                    ]
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+        else:
+            st.caption("Nenhuma peça aplicada.")
+
+    kpi_grid(
+        [
+            {"label": "Serviços", "value": fmt_brl(os_obj.valor_servicos), "tone": "primary"},
+            {"label": "Peças", "value": fmt_brl(os_obj.valor_pecas), "tone": "primary"},
+            {"label": "Desconto", "value": fmt_brl(os_obj.desconto), "tone": "amber"},
+            {"label": "Total Líquido", "value": fmt_brl(os_obj.valor_total), "tone": "success"},
+        ]
+    )
+
+    if os_obj.historico:
+        with st.expander(f"Histórico de SLA ({len(os_obj.historico)} evento(s))"):
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Data/Hora": fmt_dt(h.criado_em),
+                            "De": h.status_anterior or "-",
+                            "Para": h.status_novo,
+                            "Observação": h.observacao or "-",
+                            "Usuário": h.usuario.nome if h.usuario else "-",
+                        }
+                        for h in os_obj.historico
+                    ]
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+
+    st.download_button(
+        label=f"Baixar Comprovante PDF ({os_obj.numero})",
+        data=gerar_pdf_os(os_obj),
+        file_name=f"{os_obj.numero}.pdf",
+        mime="application/pdf",
+        type="primary",
+        icon=":material/picture_as_pdf:",
+        key=f"modal_pdf_os_{os_obj.id}",
+    )
+
+
+@st.dialog("Cadastrar Novo Equipamento")
+def _abrir_modal_equipamento(user: Usuario, cliente_id: int, cliente_nome: str) -> None:
+    st.caption(f"Vinculado ao cliente: **{cliente_nome}**")
+    with st.form(f"modal_novo_eq_{cliente_id}", clear_on_submit=True):
+        c1, c2 = st.columns(2)
+        e_tipo = c1.selectbox(
+            "Tipo *",
+            ["Notebook", "Smartphone", "Desktop", "Monitor", "Tablet", "Console", "Outro"],
+        )
+        e_marca = c2.text_input("Marca *", placeholder="Ex: Dell, Apple, Lenovo")
+        e_modelo = st.text_input("Modelo *", placeholder="Ex: Inspiron 15 3520")
+        c3, c4 = st.columns(2)
+        e_ns = c3.text_input("Número de Série / IMEI")
+        e_acess = c4.text_input("Acessórios padrão", placeholder="Ex: Carregador")
+        e_obs = st.text_area("Observações", height=68)
+        if st.form_submit_button("Salvar Equipamento", type="primary", width="stretch"):
+            try:
+                with get_session() as session:
+                    CadastroService(session).criar_equipamento(
+                        user,
+                        cliente_id=cliente_id,
+                        tipo=e_tipo,
+                        marca=e_marca,
+                        modelo=e_modelo,
+                        numero_serie=e_ns,
+                        acessorios_padrao=e_acess,
+                        observacoes=e_obs,
+                    )
+                st.success("Equipamento cadastrado!")
+                st.rerun()
+            except DomainError as exc:
+                show_error(exc)
+
+
 def render_clientes_hub(user: Usuario) -> None:
-    """Visão unificada de Clientes + Equipamentos com Painel 360° ao clicar no cliente."""
+    """Visão unificada de Clientes + Equipamentos com Painel 360° em 1 clique no cliente."""
     writable = can_write(user)
     admin = is_admin(user)
 
@@ -95,41 +244,40 @@ def render_clientes_hub(user: Usuario) -> None:
         st.info("Nenhum cliente encontrado.")
         return
 
-    st.caption(
-        "Clique em qualquer linha da tabela abaixo para abrir o painel 360° do cliente "
-        "(OS ativas, equipamentos, vendas/compras e financeiro)."
-    )
+    st.caption("Clique no nome do cliente abaixo para abrir o painel 360° (OS ativas, equipamentos, vendas e financeiro).")
 
-    df = pd.DataFrame(
-        [
-            {
-                "ID": c.id,
-                "Tipo": c.tipo_pessoa,
-                "Nome": c.nome,
-                "CPF/CNPJ": c.documento or "-",
-                "Telefone": c.telefone or "-",
-                "E-mail": c.email or "-",
-                "Status": "Ativo" if c.ativo else "Inativo",
-            }
-            for c in clientes
-        ]
-    )
+    selected_id = st.session_state.get("cli360_selected_id")
+    if selected_id not in {c.id for c in clientes}:
+        selected_id = None
 
-    evento = st.dataframe(
-        df,
-        width="stretch",
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key="clientes_table_360",
-    )
+    # Lista clicável limpa (1 clique no nome já abre/fecha o Painel 360°)
+    with st.container(border=True):
+        h1, h2, h3, h4, h5 = st.columns([2.6, 0.7, 1.6, 1.4, 0.8])
+        h1.caption("CLIENTE")
+        h2.caption("TIPO")
+        h3.caption("CPF / CNPJ")
+        h4.caption("TELEFONE")
+        h5.caption("STATUS")
 
-    selected_rows = evento.selection.rows if evento and hasattr(evento, "selection") else []
-    if not selected_rows:
-        return
+        for c in clientes:
+            is_sel = c.id == selected_id
+            r1, r2, r3, r4, r5 = st.columns([2.6, 0.7, 1.6, 1.4, 0.8], vertical_alignment="center")
+            if r1.button(
+                c.nome,
+                icon=":material/person:" if c.tipo_pessoa == "PF" else ":material/business:",
+                type="primary" if is_sel else "tertiary",
+                width="stretch",
+                key=f"cli_row_btn_{c.id}",
+            ):
+                st.session_state["cli360_selected_id"] = None if is_sel else c.id
+                st.rerun()
+            r2.write(c.tipo_pessoa)
+            r3.write(c.documento or "-")
+            r4.write(c.telefone or "-")
+            r5.html(status_badge("Ativo", "success") if c.ativo else status_badge("Inativo", "neutral"))
 
-    cliente_sel = clientes[selected_rows[0]]
-    _render_cliente_360(user, cliente_sel.id, writable, admin)
+    if selected_id is not None:
+        _render_cliente_360(user, selected_id, writable, admin)
 
 
 def _render_cliente_360(
@@ -232,49 +380,18 @@ def _render_cliente_360(
             or f"OS Ativas ({len(os_ativas)})"
         )
 
-        # --- ABA 1: OS ATIVAS E HISTÓRICO ---
+        # --- ABA 1: OS ATIVAS E HISTÓRICO (com modal completo ao clicar na OS) ---
         if aba.startswith("OS Ativas"):
             if os_ativas:
-                st.markdown("##### Ordens de Serviço Ativas")
-                st.dataframe(
-                    pd.DataFrame(
-                        [
-                            {
-                                "Número": o.numero,
-                                "Equipamento": o.equipamento.descricao_curta if o.equipamento else "-",
-                                "Status": o.status,
-                                "Prioridade": o.prioridade,
-                                "Total": fmt_brl(o.valor_total),
-                                "Abertura": fmt_dt(o.aberta_em),
-                            }
-                            for o in os_ativas
-                        ]
-                    ),
-                    width="stretch",
-                    hide_index=True,
-                )
+                st.markdown("##### Ordens de Serviço Ativas *(clique no número para abrir os detalhes completos)*")
+                _render_lista_os_clicavel(os_ativas, prefix=f"ativa_{cli.id}")
             else:
                 st.info("Este cliente não possui OS ativa no momento.")
 
             outras_os = [o for o in ordens if o not in os_ativas]
             if outras_os:
                 with st.expander(f"Histórico de OS finalizadas/canceladas ({len(outras_os)})"):
-                    st.dataframe(
-                        pd.DataFrame(
-                            [
-                                {
-                                    "Número": o.numero,
-                                    "Equipamento": o.equipamento.descricao_curta if o.equipamento else "-",
-                                    "Status": o.status,
-                                    "Total": fmt_brl(o.valor_total),
-                                    "Abertura": fmt_dt(o.aberta_em),
-                                }
-                                for o in outras_os
-                            ]
-                        ),
-                        width="stretch",
-                        hide_index=True,
-                    )
+                    _render_lista_os_clicavel(outras_os, prefix=f"hist_{cli.id}")
 
             if writable:
                 with st.expander("Abrir Nova OS para este cliente"):
@@ -284,8 +401,21 @@ def _render_cliente_360(
                         key_prefix=f"cli360_{cli.id}",
                     )
 
-        # --- ABA 2: EQUIPAMENTOS ---
+        # --- ABA 2: EQUIPAMENTOS (com botão compacto abrindo modal) ---
         elif aba.startswith("Equipamentos"):
+            eq_h1, eq_h2 = st.columns([3, 1], vertical_alignment="center")
+            eq_h1.markdown("##### Equipamentos Vinculados")
+            if writable:
+                with eq_h2:
+                    if st.button(
+                        "Novo Equipamento",
+                        icon=":material/add:",
+                        type="primary",
+                        width="content",
+                        key=f"cli360_btn_eq_{cli.id}",
+                    ):
+                        _abrir_modal_equipamento(user, cli.id, cli.nome)
+
             if equipamentos:
                 st.dataframe(
                     pd.DataFrame(
@@ -306,38 +436,6 @@ def _render_cliente_360(
                 )
             else:
                 st.info("Nenhum equipamento cadastrado para este cliente.")
-
-            if writable:
-                with st.expander("Cadastrar novo equipamento"):
-                    with st.form(f"cli360_novo_eq_{cli.id}", clear_on_submit=True):
-                        c1, c2, c3 = st.columns(3)
-                        e_tipo = c1.selectbox(
-                            "Tipo *",
-                            ["Notebook", "Smartphone", "Desktop", "Monitor", "Tablet", "Console", "Outro"],
-                        )
-                        e_marca = c2.text_input("Marca *", placeholder="Ex: Dell, Apple, Lenovo")
-                        e_modelo = c3.text_input("Modelo *", placeholder="Ex: Inspiron 15")
-                        c4, c5 = st.columns(2)
-                        e_ns = c4.text_input("Número de Série / IMEI")
-                        e_acess = c5.text_input("Acessórios padrão", placeholder="Ex: Carregador")
-                        e_obs = st.text_area("Observações", height=68)
-                        if st.form_submit_button("Salvar Equipamento", type="primary"):
-                            try:
-                                with get_session() as session:
-                                    CadastroService(session).criar_equipamento(
-                                        user,
-                                        cliente_id=cli.id,
-                                        tipo=e_tipo,
-                                        marca=e_marca,
-                                        modelo=e_modelo,
-                                        numero_serie=e_ns,
-                                        acessorios_padrao=e_acess,
-                                        observacoes=e_obs,
-                                    )
-                                st.success("Equipamento cadastrado!")
-                                st.rerun()
-                            except DomainError as exc:
-                                show_error(exc)
 
         # --- ABA 3: COMPRAS / VENDAS DO CLIENTE ---
         elif aba.startswith("Compras e Vendas"):
@@ -452,3 +550,34 @@ def _render_cliente_360(
                         st.rerun()
                     except DomainError as exc:
                         show_error(exc)
+
+
+def _render_lista_os_clicavel(ordens: list, *, prefix: str) -> None:
+    """Lista de OS onde clicar no número abre o modal completo com motivo, diagnóstico e peças."""
+    h1, h2, h3, h4, h5 = st.columns([1.4, 2.2, 1.2, 1.0, 1.1])
+    h1.caption("OS")
+    h2.caption("EQUIPAMENTO")
+    h3.caption("STATUS")
+    h4.caption("TOTAL")
+    h5.caption("ABERTURA")
+
+    for o in ordens:
+        r1, r2, r3, r4, r5 = st.columns([1.4, 2.2, 1.2, 1.0, 1.1], vertical_alignment="center")
+        if r1.button(
+            o.numero,
+            icon=":material/visibility:",
+            type="secondary",
+            help="Abrir detalhes completos da OS (motivo, diagnóstico, peças e PDF)",
+            width="stretch",
+            key=f"open_os_modal_{prefix}_{o.id}",
+        ):
+            abrir_modal_os(o.id)
+        r2.write(o.equipamento.descricao_curta if o.equipamento else "-")
+        tone = (
+            "success"
+            if o.status in {StatusOS.CONCLUIDA.value, StatusOS.FATURADA.value}
+            else ("danger" if o.status == StatusOS.CANCELADA.value else "amber")
+        )
+        r3.html(status_badge(o.status, tone))
+        r4.write(fmt_brl(o.valor_total))
+        r5.write(fmt_dt(o.aberta_em))

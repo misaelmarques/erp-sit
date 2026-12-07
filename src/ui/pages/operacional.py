@@ -126,12 +126,24 @@ def _render_painel_os(user: Usuario) -> None:
         ]
     )
 
-    st.download_button(
-        label=f"Baixar Comprovante PDF ({os_obj.numero})",
-        data=gerar_pdf_os(os_obj),
-        file_name=f"{os_obj.numero}.pdf",
-        mime="application/pdf",
-    )
+    btn_c1, btn_c2 = st.columns([1.2, 1.2])
+    with btn_c1:
+        st.download_button(
+            label=f"Baixar Comprovante PDF ({os_obj.numero})",
+            data=gerar_pdf_os(os_obj),
+            file_name=f"{os_obj.numero}.pdf",
+            mime="application/pdf",
+            icon=":material/picture_as_pdf:",
+        )
+    with btn_c2:
+        if st.button(
+            "Ver Resumo Completo (Modal)",
+            icon=":material/open_in_new:",
+            key=f"os_open_modal_btn_{os_obj.id}",
+        ):
+            from src.ui.pages.clientes_hub import abrir_modal_os
+
+            abrir_modal_os(os_obj.id)
 
     st.write(f"**Defeito relatado:** {os_obj.defeito_relatado}")
     if os_obj.diagnostico_tecnico:
