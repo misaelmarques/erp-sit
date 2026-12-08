@@ -80,6 +80,7 @@ def render(user: Usuario) -> None:
         ],
         default="Contas a Receber",
         label_visibility="collapsed",
+        key="fin_secao",
     ) or "Contas a Receber"
 
     if secao == "Contas a Receber":
@@ -152,18 +153,31 @@ def _render_titulos(user: Usuario, tipo: TipoTituloFinanceiro) -> None:
             }
             t_sel = t_map[st.selectbox("Título *", list(t_map.keys()), key=f"sel_baixa_{prefix}")]
             c_map = {f"{c.nome} ({c.tipo})": c.id for c in contas}
-            with st.form(f"form_baixa_{prefix}"):
+            max_val = max(0.01, float(t_sel.valor_em_aberto))
+            with st.form(f"form_baixa_{prefix}_{t_sel.id}"):
                 c1, c2, c3 = st.columns(3)
                 valor = c1.number_input(
                     "Valor da Baixa (R$)",
                     min_value=0.01,
-                    max_value=float(t_sel.valor_em_aberto),
-                    value=float(t_sel.valor_em_aberto),
+                    max_value=max_val,
+                    value=max_val,
                     step=10.0,
+                    key=f"baixa_val_{prefix}_{t_sel.id}",
                 )
-                conta_label = c2.selectbox("Conta Financeira", list(c_map.keys()))
-                forma = c3.selectbox("Forma de Pagamento", [f.value for f in FormaPagamento])
-                obs = st.text_input("Observação (opcional)")
+                conta_label = c2.selectbox(
+                    "Conta Financeira",
+                    list(c_map.keys()),
+                    key=f"baixa_conta_{prefix}_{t_sel.id}",
+                )
+                forma = c3.selectbox(
+                    "Forma de Pagamento",
+                    [f.value for f in FormaPagamento],
+                    key=f"baixa_forma_{prefix}_{t_sel.id}",
+                )
+                obs = st.text_input(
+                    "Observação (opcional)",
+                    key=f"baixa_obs_{prefix}_{t_sel.id}",
+                )
                 if st.form_submit_button("Confirmar Baixa", type="primary"):
                     try:
                         with get_session() as session:
@@ -190,8 +204,8 @@ def _render_titulos(user: Usuario, tipo: TipoTituloFinanceiro) -> None:
                 alvo_id = c_map[
                     st.selectbox("Título", list(c_map.keys()), key=f"sel_canc_fin_{prefix}")
                 ]
-                motivo = st.text_input("Motivo", key=f"mot_canc_fin_{prefix}")
-                if st.button("Cancelar / Estornar", key=f"btn_canc_fin_{prefix}"):
+                motivo = st.text_input("Motivo", key=f"mot_canc_fin_{prefix}_{alvo_id}")
+                if st.button("Cancelar / Estornar", key=f"btn_canc_fin_{prefix}_{alvo_id}"):
                     try:
                         with get_session() as session:
                             FinanceiroService(session).cancelar_titulo(
@@ -267,7 +281,6 @@ def _render_fluxo_caixa(user: Usuario) -> None:
             }
             for c in contas
         ]
-        movs = repo.list_movimentacoes(limit=300)
 
     st.subheader("Saldos por Conta Financeira")
     st.dataframe(pd.DataFrame(saldos_contas), width="stretch", hide_index=True)
@@ -294,8 +307,29 @@ def _render_fluxo_caixa(user: Usuario) -> None:
                         show_error(exc)
 
     st.subheader("Extrato de Movimentações Realizadas (Fluxo de Caixa)")
+    f1, f2 = st.columns(2)
+    conta_opts = {"Todas": None} | {f"{c.nome} ({c.tipo})": c.id for c in contas}
+    sel_conta = f1.selectbox(
+        "Conta Financeira",
+        list(conta_opts.keys()),
+        key="fluxo_filtro_conta",
+    )
+    conc_opts = {"Todos": None, "Conciliados": True, "Pendentes": False}
+    sel_conc = f2.selectbox(
+        "Conciliação",
+        list(conc_opts.keys()),
+        key="fluxo_filtro_conciliado",
+    )
+
+    with get_session() as session:
+        movs = FinanceiroRepository(session).list_movimentacoes(
+            conta_id=conta_opts[sel_conta],
+            conciliado=conc_opts[sel_conc],
+            limit=300,
+        )
+
     if not movs:
-        st.info("Nenhuma movimentação financeira realizada ainda.")
+        st.info("Nenhuma movimentação financeira encontrada para os filtros selecionados.")
         return
 
     df_mov = pd.DataFrame(
@@ -323,10 +357,12 @@ def _render_fluxo_caixa(user: Usuario) -> None:
                 f"#{m.id} — {fmt_dt(m.data_movimentacao)} | {m.tipo} {fmt_brl(m.valor)} | {'Conciliado' if m.conciliado else 'Pendente'}": m
                 for m in movs
             }
-            m_sel = m_map[st.selectbox("Selecione a movimentação", list(m_map.keys()))]
+            m_sel = m_map[
+                st.selectbox("Selecione a movimentação", list(m_map.keys()), key="sel_conc_mov")
+            ]
             novo_estado = not m_sel.conciliado
             btn_txt = "Marcar como Conciliado" if novo_estado else "Remover Conciliação"
-            if st.button(btn_txt, type="primary"):
+            if st.button(btn_txt, type="primary", key=f"btn_conc_{m_sel.id}"):
                 try:
                     with get_session() as session:
                         FinanceiroService(session).conciliar_movimentacao(

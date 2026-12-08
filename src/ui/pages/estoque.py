@@ -21,7 +21,11 @@ def render(user: Usuario) -> None:
         "Controle de Estoque",
         "Posição em tempo real, alertas de reposição, localização, histórico imutável de movimentações e inventário.",
     )
+    render_estoque_body(user)
 
+
+def render_estoque_body(user: Usuario) -> None:
+    """Renderiza os KPIs e visões do módulo de Estoque (reutilizado em Suprimentos)."""
     with get_session() as session:
         produtos = CadastroRepository(session).list_produtos(only_active=True)
 
@@ -55,12 +59,16 @@ def render(user: Usuario) -> None:
         ]
     )
 
-    secao = st.segmented_control(
-        "Seção de Estoque",
-        options=["Posição Atual", "Movimentações (Kardex)", "Ajuste de Inventário"],
-        default="Posição Atual",
-        label_visibility="collapsed",
-    ) or "Posição Atual"
+    secao = (
+        st.radio(
+            "Visão do Estoque",
+            options=["Posição Atual", "Movimentações (Kardex)", "Ajuste de Inventário"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key="estoque_visao",
+        )
+        or "Posição Atual"
+    )
 
     if secao == "Posição Atual":
         somente_alerta = st.checkbox("Exibir apenas produtos com estoque baixo/zerado")
@@ -138,15 +146,20 @@ def render(user: Usuario) -> None:
             "Use o ajuste de inventário para reconciliar contagens físicas. "
             "Toda diferença gera automaticamente um registro auditado (`AJUSTE_ENTRADA` ou `AJUSTE_SAIDA`)."
         )
-        with st.form("form_ajuste_inventario", clear_on_submit=True):
-            p_map = {f"{p.sku} — {p.nome} (Saldo atual: {p.estoque_atual})": p for p in produtos}
-            p_sel = p_map[st.selectbox("Produto *", list(p_map.keys()))]
+        p_map = {f"{p.sku} — {p.nome} (Saldo atual: {p.estoque_atual})": p for p in produtos}
+        p_sel = p_map[st.selectbox("Produto *", list(p_map.keys()), key="inv_prod_sel")]
+        with st.form(f"form_ajuste_inventario_{p_sel.id}", clear_on_submit=False):
             nova_qtd = st.number_input(
-                "Nova quantidade contada *", min_value=0, value=int(p_sel.estoque_atual), step=1
+                "Nova quantidade contada *",
+                min_value=0,
+                value=int(p_sel.estoque_atual),
+                step=1,
+                key=f"inv_qtd_{p_sel.id}",
             )
             motivo = st.text_input(
                 "Motivo / Justificativa *",
                 placeholder="Ex: Contagem física mensal / Saldo inicial de implantação",
+                key=f"inv_motivo_{p_sel.id}",
             )
             if st.form_submit_button("Registrar Ajuste", type="primary"):
                 try:
