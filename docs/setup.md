@@ -41,7 +41,7 @@ streamlit run app.py
    ```powershell
    alembic upgrade head
    ```
-   Isso criará todas as 16 tabelas, chaves estrangeiras, índices e restrições no seu PostgreSQL do Supabase.
+   Isso criará todas as 19 tabelas, chaves estrangeiras, índices e restrições no seu PostgreSQL do Supabase.
 
 ---
 

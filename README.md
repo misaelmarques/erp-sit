@@ -30,5 +30,5 @@ pytest -v
 ```
 
 ## Documentação
+- **Documentação Técnica da 1ª VA (Descrição do Sistema, Módulos, MER com 19 tabelas, Integrações, Regras de Negócio, Arquitetura e Verificação):** [docs/documentacao_1va.md](docs/documentacao_1va.md)
 - **Guia de Configuração (Supabase, Google OAuth e Streamlit Cloud):** [docs/setup.md](docs/setup.md)
-- **Documentação Técnica da 1ª VA (MER, Integrações, Regras de Negócio e Arquitetura):** [docs/documentacao_1va.md](docs/documentacao_1va.md)
