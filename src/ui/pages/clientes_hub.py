@@ -403,10 +403,13 @@ def _render_cliente_360(
 
         # --- ABA 2: EQUIPAMENTOS (com botão compacto abrindo modal) ---
         elif aba.startswith("Equipamentos"):
-            eq_h1, eq_h2 = st.columns([3, 1], vertical_alignment="center")
+            eq_h1, eq_h2, eq_h3 = st.columns([2.4, 1.2, 1.1], vertical_alignment="center")
             eq_h1.markdown("##### Equipamentos Vinculados")
+            mostrar_inativos_eq = eq_h2.checkbox(
+                "Mostrar inativos", key=f"cli360_inativos_eq_{cli.id}"
+            )
             if writable:
-                with eq_h2:
+                with eq_h3:
                     if st.button(
                         "Novo Equipamento",
                         icon=":material/add:",
@@ -416,7 +419,15 @@ def _render_cliente_360(
                     ):
                         _abrir_modal_equipamento(user, cli.id, cli.nome)
 
-            if equipamentos:
+            if mostrar_inativos_eq:
+                with get_session() as session:
+                    equipamentos_lista = CadastroRepository(session).list_equipamentos(
+                        cliente_id=cli.id, only_active=False
+                    )
+            else:
+                equipamentos_lista = equipamentos
+
+            if equipamentos_lista:
                 st.dataframe(
                     pd.DataFrame(
                         [
@@ -427,8 +438,9 @@ def _render_cliente_360(
                                 "Modelo": e.modelo,
                                 "Nº de Série": e.numero_serie or "-",
                                 "Acessórios": e.acessorios_padrao or "-",
+                                "Status": "Ativo" if e.ativo else "Inativo",
                             }
-                            for e in equipamentos
+                            for e in equipamentos_lista
                         ]
                     ),
                     width="stretch",
@@ -436,6 +448,80 @@ def _render_cliente_360(
                 )
             else:
                 st.info("Nenhum equipamento cadastrado para este cliente.")
+
+            if writable and equipamentos_lista:
+                with st.expander("Editar / Desativar Equipamento"):
+                    eq_map = {
+                        f"#{e.id} — {e.tipo} {e.marca} {e.modelo}": e
+                        for e in equipamentos_lista
+                    }
+                    eq_sel = eq_map[
+                        st.selectbox(
+                            "Selecione o equipamento",
+                            list(eq_map.keys()),
+                            key=f"cli360_sel_eq_{cli.id}",
+                        )
+                    ]
+                    tipos_eq = [
+                        "Notebook",
+                        "Smartphone",
+                        "Desktop",
+                        "Monitor",
+                        "Tablet",
+                        "Console",
+                        "Outro",
+                    ]
+                    if eq_sel.tipo not in tipos_eq:
+                        tipos_eq = [eq_sel.tipo] + tipos_eq
+                    with st.form(f"cli360_edit_eq_{eq_sel.id}"):
+                        c1, c2, c3 = st.columns(3)
+                        e_tipo = c1.selectbox(
+                            "Tipo *", tipos_eq, index=tipos_eq.index(eq_sel.tipo)
+                        )
+                        e_marca = c2.text_input("Marca *", value=eq_sel.marca)
+                        e_modelo = c3.text_input("Modelo *", value=eq_sel.modelo)
+                        c4, c5 = st.columns(2)
+                        e_ns = c4.text_input(
+                            "Número de Série / IMEI", value=eq_sel.numero_serie or ""
+                        )
+                        e_acess = c5.text_input(
+                            "Acessórios padrão", value=eq_sel.acessorios_padrao or ""
+                        )
+                        e_obs = st.text_area(
+                            "Observações", value=eq_sel.observacoes or "", height=68
+                        )
+                        if st.form_submit_button("Salvar alterações", type="primary"):
+                            try:
+                                with get_session() as session:
+                                    CadastroService(session).atualizar_equipamento(
+                                        user,
+                                        eq_sel.id,
+                                        tipo=e_tipo,
+                                        marca=e_marca,
+                                        modelo=e_modelo,
+                                        numero_serie=e_ns,
+                                        acessorios_padrao=e_acess,
+                                        observacoes=e_obs,
+                                    )
+                                st.success("Equipamento atualizado.")
+                                st.rerun()
+                            except DomainError as exc:
+                                show_error(exc)
+
+                    if admin:
+                        btn_label = (
+                            "Desativar equipamento" if eq_sel.ativo else "Reativar equipamento"
+                        )
+                        if st.button(btn_label, key=f"cli360_toggle_eq_{eq_sel.id}"):
+                            try:
+                                with get_session() as session:
+                                    CadastroService(session).alterar_status_equipamento(
+                                        user, eq_sel.id, not eq_sel.ativo
+                                    )
+                                st.success("Status do equipamento atualizado.")
+                                st.rerun()
+                            except DomainError as exc:
+                                show_error(exc)
 
         # --- ABA 3: COMPRAS / VENDAS DO CLIENTE ---
         elif aba.startswith("Compras e Vendas"):

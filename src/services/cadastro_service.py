@@ -170,6 +170,9 @@ class CadastroService:
         fornecedor = self.repo.get_fornecedor(fornecedor_id)
         if fornecedor is None:
             raise EntidadeNaoEncontradaError("Fornecedor não encontrado.")
+        razao_clean = razao_social.strip()
+        if not razao_clean:
+            raise RegraNegocioError("Razão social do fornecedor é obrigatória.")
         if prazo_entrega_dias < 0:
             raise RegraNegocioError("Prazo de entrega não pode ser negativo.")
 
@@ -179,7 +182,7 @@ class CadastroService:
             if existente and existente.id != fornecedor.id:
                 raise ConflitoError(f"CNPJ {cnpj_clean} já pertence a outro fornecedor.")
 
-        fornecedor.razao_social = razao_social.strip()
+        fornecedor.razao_social = razao_clean
         fornecedor.nome_fantasia = _clean_opt(nome_fantasia)
         fornecedor.cnpj = cnpj_clean
         fornecedor.telefone = _clean_opt(telefone)
@@ -231,6 +234,37 @@ class CadastroService:
         )
         return self.repo.add(eq)
 
+    def atualizar_equipamento(
+        self,
+        actor: Usuario,
+        equipamento_id: int,
+        *,
+        tipo: str,
+        marca: str,
+        modelo: str,
+        numero_serie: str | None = None,
+        acessorios_padrao: str | None = None,
+        observacoes: str | None = None,
+    ) -> Equipamento:
+        require_write(actor)
+        eq = self.repo.get_equipamento(equipamento_id)
+        if eq is None:
+            raise EntidadeNaoEncontradaError("Equipamento não encontrado.")
+        tipo_clean = tipo.strip()
+        marca_clean = marca.strip()
+        modelo_clean = modelo.strip()
+        if not tipo_clean or not marca_clean or not modelo_clean:
+            raise RegraNegocioError("Tipo, marca e modelo do equipamento são obrigatórios.")
+
+        eq.tipo = tipo_clean
+        eq.marca = marca_clean
+        eq.modelo = modelo_clean
+        eq.numero_serie = _clean_opt(numero_serie)
+        eq.acessorios_padrao = _clean_opt(acessorios_padrao)
+        eq.observacoes = _clean_opt(observacoes)
+        self.session.flush()
+        return eq
+
     def alterar_status_equipamento(
         self, actor: Usuario, equipamento_id: int, ativo: bool
     ) -> Equipamento:
@@ -255,6 +289,41 @@ class CadastroService:
 
         cat = CategoriaProduto(nome=nome_clean, descricao=_clean_opt(descricao), ativo=True)
         return self.repo.add(cat)
+
+    def atualizar_categoria(
+        self,
+        actor: Usuario,
+        categoria_id: int,
+        *,
+        nome: str,
+        descricao: str | None = None,
+    ) -> CategoriaProduto:
+        require_write(actor)
+        cat = self.repo.get_categoria(categoria_id)
+        if cat is None:
+            raise EntidadeNaoEncontradaError("Categoria não encontrada.")
+        nome_clean = nome.strip()
+        if not nome_clean:
+            raise RegraNegocioError("Nome da categoria é obrigatório.")
+        existente = self.repo.get_categoria_by_nome(nome_clean)
+        if existente and existente.id != cat.id:
+            raise ConflitoError(f"Categoria '{nome_clean}' já existe.")
+
+        cat.nome = nome_clean
+        cat.descricao = _clean_opt(descricao)
+        self.session.flush()
+        return cat
+
+    def alterar_status_categoria(
+        self, actor: Usuario, categoria_id: int, ativo: bool
+    ) -> CategoriaProduto:
+        require_admin(actor)
+        cat = self.repo.get_categoria(categoria_id)
+        if cat is None:
+            raise EntidadeNaoEncontradaError("Categoria não encontrada.")
+        cat.ativo = ativo
+        self.session.flush()
+        return cat
 
     # ---------------- PRODUTOS ----------------
     def criar_produto(
@@ -318,10 +387,15 @@ class CadastroService:
         produto = self.repo.get_produto(produto_id)
         if produto is None:
             raise EntidadeNaoEncontradaError("Produto não encontrado.")
+        nome_clean = nome.strip()
+        if not nome_clean:
+            raise RegraNegocioError("Nome do produto é obrigatório.")
+        if not self.repo.get_categoria(categoria_id):
+            raise EntidadeNaoEncontradaError("Categoria selecionada não existe.")
         if preco_custo < 0 or preco_venda < 0 or estoque_minimo < 0:
             raise RegraNegocioError("Preços e estoque mínimo não podem ser negativos.")
 
-        produto.nome = nome.strip()
+        produto.nome = nome_clean
         produto.categoria_id = categoria_id
         produto.tipo = tipo
         produto.unidade = unidade.strip().upper() or "UN"
@@ -387,10 +461,13 @@ class CadastroService:
         srv = self.repo.get_servico(servico_id)
         if srv is None:
             raise EntidadeNaoEncontradaError("Serviço não encontrado.")
+        nome_clean = nome.strip()
+        if not nome_clean:
+            raise RegraNegocioError("Nome do serviço é obrigatório.")
         if preco_padrao < 0 or tempo_estimado_min <= 0:
             raise RegraNegocioError("Preço deve ser >= 0 e tempo estimado > 0.")
 
-        srv.nome = nome.strip()
+        srv.nome = nome_clean
         srv.categoria = categoria.strip() or "Hardware"
         srv.preco_padrao = Decimal(preco_padrao)
         srv.tempo_estimado_min = tempo_estimado_min
