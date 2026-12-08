@@ -14,9 +14,13 @@ ERP transacional simplificado desenvolvido em **Python + Streamlit + PostgreSQL 
 - **Vendas:** Orçamentos, vendas diretas, faturamento de OS e geração de comprovantes em **PDF (`fpdf2`)**.
 - **Financeiro:** Contas a Receber/Pagar, baixas parciais/totais, despesas avulsas, Fluxo de Caixa realizado x projetado e Conciliação.
 
-## Como Executar Localmente
+## Como Executar Localmente (Instalação Limpa)
+
+Pré-requisitos: **Git** e **Python 3.11+**.
 
 ```powershell
+git clone https://github.com/misaelmarques/erp-sit.git
+cd erp-sit
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt pytest
@@ -26,9 +30,11 @@ python -m scripts.seed
 streamlit run app.py
 ```
 
+> **Nota:** o arquivo `.env.example` já vem configurado com SQLite local (`techfix_dev.db`) e modo de desenvolvimento (`DEV_AUTH_BYPASS=true`) para permitir rodar e testar localmente em segundos sem precisar de credenciais externas. Para conectar localmente ao **PostgreSQL (Supabase)** e **Google OAuth**, siga o guia em [docs/setup.md](docs/setup.md).
+
 ## Testes Automatizados
 
-A suíte automatizada cobre testes unitários (`test_core_and_models.py`, `test_repositories.py`, `test_services.py`), testes de integração ponta a ponta multi-módulo e RBAC (`test_erp_integration.py`) e testes de interface Streamlit com **`AppTest`** (`test_ui.py`), todos executados de forma isolada em **SQLite `:memory:`** (com chaves estrangeiras ativas):
+A suíte automatizada soma **41 testes** distribuídos em 8 módulos — cobrindo core/modelos (`test_core_and_models.py`), repositórios (`test_repositories.py`), serviços e regras de negócio (`test_services.py`, `test_crud_cadastros.py`, `test_os_vendas_fixes.py`), integração ponta a ponta multi-módulo e RBAC (`test_erp_integration.py`) e interface Streamlit com **`AppTest`** (`test_ui.py`, `test_financeiro_estoque_ui.py`) — todos executados de forma isolada em **SQLite `:memory:`** (com chaves estrangeiras ativas):
 
 ```powershell
 pytest -v
