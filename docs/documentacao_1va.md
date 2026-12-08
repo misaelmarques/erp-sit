@@ -4,7 +4,12 @@
 **Curso:** Bacharelado em Ciência da Computação  
 **Disciplina:** Sistemas de Informação e Tecnologias (2026.2)  
 **Professor:** Dr. Assuero Fonseca Ximenes  
+**Aluno(a):** Misael Marques  
 **Sistema:** TechFix ERP — Sistema Integrado de Gestão para Assistência Técnica de Informática e Eletrônicos  
+**Repositório GitHub:** https://github.com/misaelmarques/erp-sit  
+**Aplicação Publicada (Streamlit Community Cloud):** `<INSERIR_URL_STREAMLIT_CLOUD>`
+
+> **Atenção antes da entrega final:** substitua `<INSERIR_URL_STREAMLIT_CLOUD>` pela URL definitiva da aplicação publicada no Streamlit Community Cloud (e, se aplicável, inclua matrícula ou demais integrantes no campo `Aluno(a)`).
 
 ---
 
@@ -17,6 +22,7 @@
 5. [Regras de Negócio](#5-regras-de-negócio)
 6. [Arquitetura e Infraestrutura do Sistema](#6-arquitetura-e-infraestrutura-do-sistema)
 7. [Geração de Dados (Preparação para a 2ª VA) e Verificação](#7-geração-de-dados-preparação-para-a-2ª-va-e-verificação)
+8. [Roteiro de Demonstração da 1ª VA (Seção 9.5)](#8-roteiro-de-demonstração-da-1ª-va-seção-95)
 
 ---
 
@@ -46,7 +52,7 @@ Desenvolver um **Sistema Integrado de Gestão (ERP simplificado)** em Python e S
 - **Cadastros Base (CRUD Completo com *Soft Delete*):** manutenção (criar, consultar, editar e ativar/desativar) de Clientes, Equipamentos, Fornecedores, Categorias de Produto, Produtos/Peças e Serviços Técnicos, além de visão 360° de Clientes e Equipamentos.
 - **Controle de Estoque:** posição de saldo em tempo real, localização física, alertas automáticos de estoque baixo/crítico (`saldo <= estoque_minimo`), valorização por custo médio ponderado, histórico imutável (Kardex) filtrável por produto/módulo/tipo e ajustes de inventário com justificativa obrigatória.
 - **Compras:** criação de pedidos em `RASCUNHO`, recebimento atômico com cálculo de custo médio ponderado, entrada no estoque (`ENTRADA_COMPRA`), geração automática de Contas a Pagar parceladas e cancelamento administrativo com estorno integral de estoque e financeiro.
-- **Operacional (Ordens de Serviço):** abertura de OS vinculada a cliente e equipamento, máquina de estados validada (`ABERTA → EM_DIAGNOSTICO → AGUARDANDO_APROVACAO → EM_EXECUCAO → CONCLUIDA → FATURADA`), alocação de serviços e peças (com baixa imediata no estoque e snapshot de custo), aplicação de desconto, histórico temporal de transições para SLA (`os_historico`), emissão de PDF da OS e cancelamento com devolução automática das peças ao estoque.
+- **Operacional (Ordens de Serviço):** abertura de OS vinculada a cliente e equipamento, máquina de estados validada (`ABERTA → EM_DIAGNOSTICO → AGUARDANDO_APROVACAO → EM_EXECUCAO → CONCLUIDA → FATURADA`), adição e remoção de serviços técnicos e peças na OS editável (com baixa imediata no estoque, snapshot de custo e devolução automática em caso de remoção), aplicação de desconto com recálculo automático de totais, histórico temporal de transições para SLA (`os_historico`), emissão de PDF da OS e cancelamento com devolução automática das peças ao estoque.
 - **Vendas e Orçamentos:** criação de orçamentos de balcão (sem impacto imediato no estoque/financeiro), faturamento de vendas diretas (com baixa de estoque e geração de Contas a Receber), faturamento integrado de OS concluídas (sem duplicar baixa de estoque), cancelamento administrativo com estorno e geração de comprovantes em **PDF (`fpdf2`)**.
 - **Financeiro:** gestão de Contas Financeiras (`Caixa Balcão` e `Conta Corrente Principal` criadas por padrão, além de cadastro de novas contas por `ADMIN`), Contas a Pagar e a Receber integradas aos demais módulos, lançamentos avulsos (despesas/receitas manuais), baixas parciais e totais, cancelamento de títulos com lançamento reverso no caixa, **Fluxo de Caixa realizado x projetado** e **Conciliação** auditada.
 - **Visão Operacional (Início):** painel inicial resumindo clientes ativos, OS em andamento, alertas de estoque e posição de caixa em tempo real para navegação rápida.
@@ -65,7 +71,7 @@ O TechFix ERP implementa todos os módulos mínimos exigidos para a 1ª VA (Seç
 | **Cadastros** | Mantém as entidades mestres centrais do domínio de assistência técnica. | CRUD completo com *soft delete* (`ativo`) para Clientes (PF/PJ), Equipamentos, Fornecedores, Categorias de Produto, Produtos/Peças e Serviços Técnicos; busca e visão 360° do cliente. | Serve como base referencial obrigatória consumida por Compras, Estoque, Operacional (OS), Vendas e Financeiro. |
 | **Compras** | Controla aquisições de peças, acessórios e insumos junto a fornecedores. | Registro de pedidos (`RASCUNHO`), adição de itens com custo unitário, definição de forma de pagamento e parcelas, recebimento atômico (`RECEBIDA`) e cancelamento (`CANCELADA`). | Consome Fornecedores e Produtos (Cadastros); ao receber, gera entradas no Estoque (com custo médio) e títulos `PAGAR` no Financeiro; ao cancelar após recebimento, estorna ambos. |
 | **Estoque** | Controla disponibilidade física, localização, alertas e histórico de movimentações. | Consulta de saldo atual, filtro de itens em alerta (`CRÍTICO` / `BAIXO` / `OK`), cálculo de valor total em estoque, Kardex imutável (`movimentacoes_estoque`) e ajuste de inventário auditado. | Centralizado em `EstoqueService`; recebe entradas de Compras, saídas de Operacional (OS) e Vendas, ajustes manuais de inventário e estornos explícitos de cancelamentos. |
-| **Operacional (Ordens de Serviço)** | Representa a atividade-fim da empresa: diagnóstico, reparo e controle de SLA. | Abertura de OS, máquina de estados validada, registro de defeito/diagnóstico/solução, alocação de serviços e peças, desconto, histórico temporal (`os_historico`), emissão de PDF da OS e cancelamento. | Consome Clientes, Equipamentos, Serviços, Produtos e Técnicos; baixa peças imediatamente no Estoque (`SAIDA_OS`); ao faturar, origina uma `Venda` e títulos `RECEBER` no Financeiro. |
+| **Operacional (Ordens de Serviço)** | Representa a atividade-fim da empresa: diagnóstico, reparo e controle de SLA. | Abertura de OS, máquina de estados validada, registro de defeito/diagnóstico/solução, adição e remoção de serviços e peças na OS editável, aplicação de desconto, histórico temporal (`os_historico`), emissão de PDF da OS e cancelamento. | Consome Clientes, Equipamentos, Serviços, Produtos e Técnicos; baixa peças imediatamente no Estoque (`SAIDA_OS`) e estorna na remoção/cancelamento; ao faturar, origina uma `Venda` e títulos `RECEBER` no Financeiro. |
 | **Vendas** | Controla operações comerciais, faturamento e emissão de comprovantes. | Orçamentos de balcão, vendas diretas com desconto e parcelamento, faturamento de OS concluídas, histórico de vendas, cancelamento com estorno e emissão de comprovantes em PDF (`fpdf2`). | Consome Clientes e Produtos; baixa Estoque (`SAIDA_VENDA`) em vendas diretas; vincula-se 1:1 à `OrdemServico` no faturamento de OS; gera títulos `RECEBER` no Financeiro. |
 | **Financeiro** | Consolida todos os impactos monetários gerados pelas operações da empresa. | Contas Financeiras (`CAIXA`/`BANCO`), Contas a Pagar e a Receber, parcelamento automático, lançamentos manuais, baixas parciais/totais, Fluxo de Caixa realizado x projetado e Conciliação. | Recebe títulos automáticos de Compras (`PAGAR`), Vendas (`RECEBER`) e Operacional/OS (`RECEBER`), além de lançamentos manuais; registra movimentações imutáveis no caixa. |
 | **Integração entre Módulos** | Garante coerência transacional e propagação automática de efeitos entre setores. | Orquestração ACID em `src/services/` via `get_session()`, rastreabilidade cruzada (`origem_modulo` + `origem_id`) e estornos sincronizados. | Conecta transversalmente Cadastros, Compras, Estoque, Operacional, Vendas e Financeiro sem módulos isolados. |
@@ -76,7 +82,7 @@ Para proporcionar navegação limpa e intuitiva (inspirada em ERPs de assistênc
 - **Início (`home`):** visão operacional consolidada em tempo real (clientes ativos, OS em andamento, alertas de estoque e saldo financeiro).
 - **Comercial (`comercial`):** agrupa *Ordens de Serviço*, *Vendas e Orçamentos* e *Clientes e Equipamentos* (visão 360°).
 - **Suprimentos (`suprimentos`):** agrupa *Estoque* (Posição Atual, Kardex e Ajuste de Inventário), *Compras*, *Nova Compra*, *Produtos e Categorias*, *Serviços Técnicos* e *Fornecedores*.
-- **Financeiro (`financeiro`):** reúne *Contas a Receber*, *Contas a Pagar*, *Fluxo de Caixa e Conciliação*, *Lançamentos Avulsos* e *Contas Financeiras*.
+- **Financeiro (`financeiro`):** reúne 4 abas — *Contas a Receber*, *Contas a Pagar*, *Lançamento Avulso* e *Fluxo de Caixa e Conciliação* (que inclui a gestão de *Contas Financeiras*).
 - **Usuários e RBAC (`usuarios`):** acessível pelo popover do usuário exclusivamente para perfis `ADMIN`.
 
 ---
@@ -453,7 +459,7 @@ sequenceDiagram
 | **Remoção de Peça ou Cancelamento de OS** | `OSService.remover_peca` / `OSService.cancelar_os` | Operacional → Estoque | Devolve peças já baixadas via `ESTORNO_ENTRADA` no Kardex, atualiza `os_historico` e recalcula totais (ou marca OS como `CANCELADA`). |
 | **Faturamento de OS** | `VendaService.faturar_ordem_servico` | Operacional → Vendas → Financeiro | Valida OS `CONCLUIDA` e sem venda prévia; cria `Venda` (`FATURAMENTO_OS`) copiando serviços e peças (preservando `custo_unitario_snapshot` e **sem baixar estoque novamente**); muda OS para `FATURADA` com registro em `os_historico`; gera títulos `RECEBER` (com baixa imediata opcional se 1x); habilita PDF. |
 | **Faturamento de Venda Direta** | `VendaService.faturar_venda` | Vendas → Estoque → Financeiro | Valida todos os itens; atualiza snapshot de custo; baixa cada produto no Estoque (`SAIDA_VENDA`); marca venda como `FATURADA`; gera títulos `RECEBER` (com liquidação imediata opcional se 1x); habilita PDF. |
-| **Cancelamento de Venda Faturada** | `VendaService.cancelar_venda` | Vendas → Estoque / Operacional → Financeiro | Exclusivo `ADMIN`. Se `VENDA_DIRETA`, estorna estoque (`ESTORNO_ENTRADA`); se `FATURAMENTO_OS`, reverte status da OS de `FATURADA` para `CONCLUIDA` em `os_historico`; cancela títulos financeiros vinculados (com lançamento reverso no caixa se já pagos). |
+| **Cancelamento de Venda Faturada** | `VendaService.cancelar_venda` | Vendas → Estoque / Operacional → Financeiro | Exclusivo `ADMIN`. Se `VENDA_DIRETA`, estorna estoque (`ESTORNO_ENTRADA`); se `FATURAMENTO_OS`, além de estornar os títulos financeiros e reverter o status da OS de `FATURADA` para `CONCLUIDA` em `os_historico`, libera o vínculo ativo `vendas.os_id` (preservando o número da OS nas observações da venda cancelada) para permitir eventual refaturamento legítimo da OS; cancela títulos financeiros vinculados (com lançamento reverso no caixa se já pagos). |
 | **Baixa de Título Financeiro** | `FinanceiroService.registrar_baixa` | Financeiro (Títulos → Fluxo de Caixa) | Valida saldo em aberto; soma `valor_pago`; muda status para `PARCIAL` ou `LIQUIDADO` (gravando `data_liquidacao`); insere `ENTRADA` ou `SAIDA` imutável em `movimentacoes_financeiras`. |
 
 ---
@@ -472,7 +478,7 @@ As regras de negócio foram projetadas para refletir a realidade operacional de 
 | **Auditoria e BI** | **Histórico imutável (*append-only*) e *soft delete*** (`ativo = False`). | Cadastros nunca são excluídos fisicamente; Kardex, `os_historico` e `movimentacoes_financeiras` nunca são apagados ou sobrescritos — correções geram estornos explícitos. | Atende à Seção 9.3 do projeto (preservação do histórico para auditoria e análises temporais da 2ª VA) sem quebrar chaves estrangeiras. |
 | **Operacional (OS)** | **Equipamento deve pertencer ao cliente da OS** (`eq.cliente_id == cliente.id`) e relato do defeito é obrigatório. | Impede associações inconsistentes entre cliente e aparelho no recebimento. | Evita erros na entrega do equipamento consertado e garante histórico fiel por cliente. |
 | **Operacional (OS)** | **Máquina de estados controlada (`TRANSICOES_PERMITIDAS`)** e bloqueio de edição em OS `FATURADA` ou `CANCELADA`. | Impede saltos inválidos de fluxo, exige uso da ação de faturamento para atingir `FATURADA` e grava `iniciada_em` / `concluida_em` automaticamente. | Garante confiabilidade dos dados de SLA e impede alterar peças/valores de uma OS já cobrada do cliente. |
-| **Operacional → Vendas** | **Faturamento exclusivo de OS `CONCLUIDA`**, relação `1:1` (`UNIQUE(os_id)`), mínimo de 1 item e **sem baixa duplicada de estoque**. | Como as peças da OS já foram baixadas na bancada (`SAIDA_OS`), faturar a OS gera apenas a Venda e os títulos financeiros. | Reflete o processo real da oficina: a peça sai do estoque quando o técnico a instala, não apenas quando o cliente paga. |
+| **Operacional → Vendas** | **Faturamento exclusivo de OS `CONCLUIDA`**, relação `1:1` (`UNIQUE(os_id)`), mínimo de 1 item, **sem baixa duplicada de estoque** e **liberação de vínculo em caso de estorno**. | Como as peças da OS já foram baixadas na bancada (`SAIDA_OS`), faturar a OS gera apenas a Venda e os títulos financeiros. Caso a venda faturada seja cancelada por `ADMIN`, o status da OS volta a `CONCLUIDA` e `vendas.os_id` é liberado (mantendo a referência da OS nas observações da venda cancelada) para viabilizar eventual refaturamento legítimo sem violar `UNIQUE(os_id)`. | Reflete o processo real da oficina: a peça sai do estoque quando o técnico a instala, e erros de faturamento (forma de pagamento ou parcelamento) podem ser estornados e refaturados com rastreabilidade. |
 | **Vendas** | **Separação entre `ORCAMENTO` e `FATURADA`**; desconto limitado a `0 <= desconto <= subtotal`. | Orçamentos não consomem estoque nem geram contas a receber até serem aprovados e faturados; impede vendas com valor negativo. | Permite enviar cotações (inclusive em PDF) para aprovação do cliente sem comprometer estoque ou financeiro. |
 | **Financeiro** | **Parcelamento com ajuste exato de centavos na última parcela** e vencimentos mensais (30 dias). | Evita perdas ou sobras de arredondamento (ex.: R\$ 100,00 em 3x gera R\$ 33,33 + R\$ 33,33 + R\$ 33,34). | Mantém a soma das parcelas exatamente igual ao valor da compra, venda ou OS. |
 | **Financeiro** | **Baixas parciais/totais limitadas ao saldo em aberto** (`0 < valor_baixa <= valor_em_aberto`); cancelamento de título pago gera lançamento reverso. | Impede receber/pagar mais que o devido e assegura que o saldo das contas reflita estornos sem apagar o registro original. | Controla pagamentos parciais (sinal + restante na entrega) e devoluções com integridade contábil. |
@@ -515,8 +521,15 @@ erp-sit/
 ├── scripts/
 │   └── seed.py                   # Geração de histórico operacional realista (~5 meses) via Services
 ├── tests/
-│   ├── conftest.py               # Fixtures isoladas (SQLite em memória com FK ativa)
-│   └── test_erp_integration.py   # Testes automatizados de integração multi-módulo e RBAC
+│   ├── conftest.py                     # Fixtures isoladas (SQLite em memória com FK ativa)
+│   ├── test_core_and_models.py         # Configuração, banco/poolers, OIDC/RBAC e constraints de modelos
+│   ├── test_repositories.py            # Consultas, filtros e agregações SQLAlchemy
+│   ├── test_services.py                # Regras de negócio, validações e casos de borda
+│   ├── test_erp_integration.py         # Fluxos ponta a ponta multi-módulo, PDF e RBAC
+│   ├── test_ui.py                      # Testes de interface Streamlit (AppTest) em estados vazio, populado e interativo
+│   ├── test_crud_cadastros.py          # CRUD completo (edição e soft delete) e RBAC de cadastros
+│   ├── test_os_vendas_fixes.py         # Remoção de serviço/desconto em OS, estorno + refaturamento e forms
+│   └── test_financeiro_estoque_ui.py   # Regressão de baixa financeira, filtros de caixa e inventário de estoque
 └── src/
     ├── auth/                     # Google OIDC (authenticator.py) e regras RBAC (permissions.py)
     ├── config/                   # Leitura unificada de st.secrets e .env (settings.py)
@@ -550,8 +563,30 @@ Diferente de inserções diretas via SQL, o script executa **exclusivamente os p
 - Giro de estoque, curva ABC de peças e rupturas;
 - Fluxo de caixa realizado x projetado e taxa de inadimplência/títulos vencidos.
 
-### 7.2 Verificação Automatizada das Integrações
-A suíte `tests/test_erp_integration.py` (executada via `pytest -v`) valida automaticamente os fluxos críticos exigidos na 1ª VA:
-1. **`test_rbac_bloqueia_visualizador_e_acoes_admin`:** comprova que `VISUALIZADOR` é bloqueado em escritas, `OPERADOR` não pode desativar cadastros e `ADMIN` gerencia status e perfis de usuários.
-2. **`test_fluxo_completo_compra_estoque_custo_medio_e_financeiro`:** comprova recebimento de compras, cálculo exato de custo médio ponderado, geração parcelada de Contas a Pagar, baixa parcial e liquidação, conciliação restrita a `ADMIN` e estorno integral no cancelamento de compra recebida.
-3. **`test_fluxo_completo_os_estoque_faturamento_venda_financeiro_e_pdf`:** comprova bloqueio por estoque insuficiente (`EstoqueInsuficienteError`), ajuste de inventário, consumo de peça na OS com `custo_unitario_snapshot`, histórico de SLA (`4` transições), faturamento de OS sem baixa duplicada de estoque, geração de PDFs válidos (`%PDF-`), separação entre orçamento e venda faturada e estorno no cancelamento com preservação total do Kardex.
+### 7.2 Verificação Automatizada das Integrações e da Interface
+A suíte de testes automatizados (executada via `pytest -v` sobre banco **SQLite em memória** com chaves estrangeiras ativas, totalizando atualmente **41 casos de teste** distribuídos em **8 módulos**) valida de ponta a ponta o núcleo transacional, as regras de negócio, a segurança RBAC e a interface Streamlit:
+
+- **`tests/test_core_and_models.py`:** valida normalização de `DATABASE_URL`, leitura de `st.secrets` e `.env`, bloqueio automático de `DEV_AUTH_BYPASS` no Streamlit Community Cloud, estratégias de pool (`NullPool` / *Session Pooler* / SQLite), autenticação Google OIDC, sincronização/RBAC de usuários e constraints das 19 entidades ORM.
+- **`tests/test_repositories.py`:** valida consultas, filtros, buscas textuais, contagens e agregações SQLAlchemy em todos os repositórios de domínio (`Cadastro`, `Usuario`, `Compra`, `OS`, `Venda`, `Estoque` e `Financeiro`).
+- **`tests/test_services.py`:** valida CRUDs e conflitos de unicidade, remoção de serviços/peças e desconto em OS, máquina de estados, estornos, lançamentos financeiros manuais, resumo de fluxo de caixa e casos de borda de estoque, compras, vendas e geração de comprovantes PDF.
+- **`tests/test_erp_integration.py`:** valida os três fluxos críticos ponta a ponta exigidos na 1ª VA:
+  1. **`test_rbac_bloqueia_visualizador_e_acoes_admin`:** comprova que `VISUALIZADOR` é bloqueado em escritas, `OPERADOR` não pode desativar cadastros e `ADMIN` gerencia status e perfis de usuários.
+  2. **`test_fluxo_completo_compra_estoque_custo_medio_e_financeiro`:** comprova recebimento de compras, cálculo exato de custo médio ponderado, geração parcelada de Contas a Pagar, baixa parcial e liquidação, conciliação restrita a `ADMIN` e estorno integral no cancelamento de compra recebida.
+  3. **`test_fluxo_completo_os_estoque_faturamento_venda_financeiro_e_pdf`:** comprova bloqueio por estoque insuficiente (`EstoqueInsuficienteError`), ajuste de inventário, consumo de peça na OS com `custo_unitario_snapshot`, histórico de SLA (`4` transições), faturamento de OS sem baixa duplicada de estoque, geração de PDFs válidos (`%PDF-`), separação entre orçamento e venda faturada e estorno no cancelamento com preservação total do Kardex.
+- **`tests/test_ui.py`:** valida helpers de formatação, injeção de tema CSS e renderização real das páginas Streamlit via **`AppTest`** em estados vazio, populado e fluxos interativos.
+- **`tests/test_crud_cadastros.py`:** valida edição, validações de campos obrigatórios, *soft delete* e RBAC em serviços e interface para Fornecedores, Produtos, Categorias, Serviços Técnicos e Equipamentos.
+- **`tests/test_os_vendas_fixes.py`:** valida remoção de serviço e desconto na OS, sincronização de preço unitário nos formulários e o fluxo completo de estorno seguido de refaturamento de OS.
+- **`tests/test_financeiro_estoque_ui.py`:** valida via `AppTest` a troca segura de títulos na baixa financeira (sem erro de limite máximo), filtros do Fluxo de Caixa e sincronização de saldo no Ajuste de Inventário com registro no Kardex.
+
+---
+
+## 8. Roteiro de Demonstração da 1ª VA (Seção 9.5)
+
+Para apoiar a apresentação do sistema (Seção 9.5 da especificação), o roteiro abaixo percorre em **6 passos** todos os requisitos avaliados na demonstração ao vivo:
+
+1. **Login com Google (OIDC) e RBAC:** acessar a aplicação publicada no Streamlit Community Cloud, realizar login com conta Google (`st.login("google")`), abrir o popover da conta no topo para exibir o perfil atribuído (`ADMIN` / `OPERADOR` / `VISUALIZADOR`) e demonstrar a tela `Usuários e RBAC` (exclusiva de `ADMIN`).
+2. **Navegação pelos 4 Pilares e Visão Operacional (`Início`):** alternar entre **Barra Superior** e **Menu Lateral Retrátil** no popover de conta e apresentar o painel `Início` com indicadores em tempo real (clientes ativos, OS em andamento, alertas de estoque baixo/crítico e posição financeira).
+3. **Cadastros Base (CRUD Completo) e Visão 360° do Cliente:** em **Comercial → Clientes e Equipamentos** (e **Suprimentos → Produtos / Serviços / Fornecedores**), demonstrar criação, edição e *soft delete* (ativar/desativar como `ADMIN`), além da visão 360° consolidando equipamentos, ordens de serviço, vendas e títulos financeiros de um cliente.
+4. **Fluxo Integrado 1 — Compra → Estoque → Financeiro:** em **Suprimentos → Nova Compra / Compras**, criar um pedido em `RASCUNHO`, adicionar itens com custo unitário e parcelamento, executar **Receber Compra** e evidenciar os reflexos automáticos em **Suprimentos → Estoque** (entrada `ENTRADA_COMPRA`, recálculo do custo médio ponderado e registro imutável no Kardex) e em **Financeiro → Contas a Pagar** (parcelas geradas com vencimentos mensais).
+5. **Fluxo Integrado 2 — Ordem de Serviço → Estoque → Venda/PDF → Financeiro:** em **Comercial → Ordens de Serviço**, abrir uma OS vinculada a cliente e equipamento, evoluir o status (registrando histórico de SLA em `os_historico`), adicionar serviço técnico e peça (evidenciando a baixa imediata `SAIDA_OS` no Estoque), aplicar desconto, concluir (`CONCLUIDA`) e **Faturar OS**; em seguida, em **Comercial → Vendas e Orçamentos**, baixar o comprovante **PDF (`fpdf2`)** e conferir a criação automática do título em **Financeiro → Contas a Receber** (sem duplicar a baixa de estoque).
+6. **Financeiro — Baixas, Lançamento Avulso, Fluxo de Caixa e Conciliação:** em **Financeiro**, registrar uma baixa parcial e uma liquidação total de título em `Caixa Balcão` ou `Conta Corrente Principal`, inserir um **Lançamento Avulso** (despesa operacional), analisar o **Fluxo de Caixa e Conciliação** (saldo realizado × projetado e movimentações imutáveis) e executar a **Conciliação** auditada como `ADMIN`.

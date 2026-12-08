@@ -2,6 +2,9 @@
 
 ERP transacional simplificado desenvolvido em **Python + Streamlit + PostgreSQL (Supabase) + Google OAuth** para a disciplina de **Sistemas de Informação e Tecnologias (1ª VA)**, modelado para uma **Assistência Técnica de Informática e Eletrônicos** e preparado para evoluir com a camada de **Business Intelligence (2ª VA)**.
 
+- **Aplicação publicada (Streamlit Community Cloud):** `<INSERIR_URL_STREAMLIT_CLOUD>`
+- **Documentação Técnica da 1ª VA:** [docs/documentacao_1va.md](docs/documentacao_1va.md) *(versão imprimível para PDF: [docs/documentacao_1va.html](docs/documentacao_1va.html))*
+
 ## Módulos Implementados (1ª VA)
 - **Autenticação & RBAC:** Login via Google (`st.login()`) + perfis `ADMIN`, `OPERADOR` e `VISUALIZADOR` com rastreabilidade.
 - **Cadastros:** Clientes, Equipamentos, Fornecedores, Categorias, Produtos/Peças e Serviços Técnicos (com *soft delete*).
@@ -24,6 +27,8 @@ streamlit run app.py
 ```
 
 ## Testes Automatizados
+
+A suíte automatizada cobre testes unitários (`test_core_and_models.py`, `test_repositories.py`, `test_services.py`), testes de integração ponta a ponta multi-módulo e RBAC (`test_erp_integration.py`) e testes de interface Streamlit com **`AppTest`** (`test_ui.py`), todos executados de forma isolada em **SQLite `:memory:`** (com chaves estrangeiras ativas):
 
 ```powershell
 pytest -v
