@@ -2,7 +2,7 @@
 
 ERP transacional simplificado desenvolvido em **Python + Streamlit + PostgreSQL (Supabase) + Google OAuth** para a disciplina de **Sistemas de Informação e Tecnologias (1ª VA)**, modelado para uma **Assistência Técnica de Informática e Eletrônicos** e preparado para evoluir com a camada de **Business Intelligence (2ª VA)**.
 
-- **Aplicação publicada (Streamlit Community Cloud):** `<INSERIR_URL_STREAMLIT_CLOUD>`
+- **Aplicação publicada (Streamlit Community Cloud):** https://techfix-erp.streamlit.app/
 - **Documentação Técnica da 1ª VA:** [docs/documentacao_1va.md](docs/documentacao_1va.md) *(versão imprimível para PDF: [docs/documentacao_1va.html](docs/documentacao_1va.html))*
 
 ## Módulos Implementados (1ª VA)
