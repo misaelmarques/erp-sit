@@ -164,6 +164,7 @@ def _render_painel_os(user: Usuario) -> None:
                 pd.DataFrame(
                     [
                         {
+                            "ID": s.id,
                             "Serviço": s.servico.nome if s.servico else s.servico_id,
                             "Qtd": s.quantidade,
                             "Vlr Unit.": fmt_brl(s.valor_unitario),
@@ -179,16 +180,21 @@ def _render_painel_os(user: Usuario) -> None:
             st.caption("Nenhum serviço lançado.")
 
         if editavel and servicos_cat:
-            with st.form(f"form_add_srv_os_{os_obj.id}", clear_on_submit=True):
-                s_map = {
-                    f"{s.codigo} — {s.nome} ({fmt_brl(s.preco_padrao)})": s
-                    for s in servicos_cat
-                }
-                s_sel = s_map[st.selectbox("Serviço", list(s_map.keys()))]
+            s_map = {
+                f"{s.codigo} — {s.nome} ({fmt_brl(s.preco_padrao)})": s
+                for s in servicos_cat
+            }
+            s_sel = s_map[
+                st.selectbox("Serviço", list(s_map.keys()), key=f"os_sel_srv_{os_obj.id}")
+            ]
+            with st.form(f"form_add_srv_os_{os_obj.id}_{s_sel.id}", clear_on_submit=False):
                 sc1, sc2 = st.columns(2)
                 qtd_s = sc1.number_input("Qtd", min_value=1, value=1, step=1)
                 vlr_s = sc2.number_input(
-                    "Valor Unit. (R$)", min_value=0.0, value=float(s_sel.preco_padrao), step=10.0
+                    "Valor Unit. (R$)",
+                    min_value=0.0,
+                    value=float(s_sel.preco_padrao),
+                    step=10.0,
                 )
                 if st.form_submit_button("Adicionar Serviço"):
                     try:
@@ -204,6 +210,29 @@ def _render_painel_os(user: Usuario) -> None:
                         st.rerun()
                     except DomainError as exc:
                         show_error(exc)
+
+        if editavel and os_obj.servicos:
+            rem_s_map = {
+                f"#{s.id} — {s.servico.nome if s.servico else s.servico_id} ({s.quantidade}x)": s.id
+                for s in os_obj.servicos
+            }
+            alvo_rem_s = rem_s_map[
+                st.selectbox(
+                    "Remover serviço da OS",
+                    list(rem_s_map.keys()),
+                    key=f"rem_s_{os_obj.id}",
+                )
+            ]
+            if st.button("Remover Serviço", key=f"btn_rem_s_{os_obj.id}"):
+                try:
+                    with get_session() as session:
+                        OSService(session).remover_servico(
+                            user, os_id=os_obj.id, os_servico_id=alvo_rem_s
+                        )
+                    st.info("Serviço removido da OS.")
+                    st.rerun()
+                except DomainError as exc:
+                    show_error(exc)
 
     with col_p:
         st.markdown("##### Peças Consumidas (Baixa Automática no Estoque)")
@@ -228,16 +257,21 @@ def _render_painel_os(user: Usuario) -> None:
             st.caption("Nenhuma peça aplicada.")
 
         if editavel and produtos_cat:
-            with st.form(f"form_add_peca_os_{os_obj.id}", clear_on_submit=True):
-                p_map = {
-                    f"{p.sku} — {p.nome} (Saldo: {p.estoque_atual} | {fmt_brl(p.preco_venda)})": p
-                    for p in produtos_cat
-                }
-                p_sel = p_map[st.selectbox("Peça/Produto", list(p_map.keys()))]
+            p_map = {
+                f"{p.sku} — {p.nome} (Saldo: {p.estoque_atual} | {fmt_brl(p.preco_venda)})": p
+                for p in produtos_cat
+            }
+            p_sel = p_map[
+                st.selectbox("Peça/Produto", list(p_map.keys()), key=f"os_sel_peca_{os_obj.id}")
+            ]
+            with st.form(f"form_add_peca_os_{os_obj.id}_{p_sel.id}", clear_on_submit=False):
                 pc1, pc2 = st.columns(2)
                 qtd_p = pc1.number_input("Qtd", min_value=1, value=1, step=1)
                 vlr_p = pc2.number_input(
-                    "Valor Unit. (R$)", min_value=0.0, value=float(p_sel.preco_venda), step=10.0
+                    "Valor Unit. (R$)",
+                    min_value=0.0,
+                    value=float(p_sel.preco_venda),
+                    step=10.0,
                 )
                 if st.form_submit_button("Aplicar Peça (Baixa Estoque)"):
                     try:
@@ -269,6 +303,32 @@ def _render_painel_os(user: Usuario) -> None:
                                 user, os_id=os_obj.id, os_peca_id=alvo_rem
                             )
                         st.info("Peça removida e devolvida ao estoque.")
+                        st.rerun()
+                    except DomainError as exc:
+                        show_error(exc)
+
+    # Desconto na OS
+    bruto_os = Decimal(os_obj.valor_servicos) + Decimal(os_obj.valor_pecas)
+    if editavel and bruto_os > 0:
+        with st.expander("Aplicar Desconto na OS"):
+            with st.form(f"form_desconto_os_{os_obj.id}"):
+                desc_val = st.number_input(
+                    "Desconto (R$)",
+                    min_value=0.0,
+                    max_value=float(bruto_os),
+                    value=min(float(os_obj.desconto), float(bruto_os)),
+                    step=5.0,
+                    key=f"os_desc_val_{os_obj.id}",
+                )
+                if st.form_submit_button("Aplicar Desconto"):
+                    try:
+                        with get_session() as session:
+                            OSService(session).aplicar_desconto(
+                                user,
+                                os_id=os_obj.id,
+                                desconto=Decimal(f"{desc_val:.2f}"),
+                            )
+                        st.success("Desconto aplicado à OS.")
                         st.rerun()
                     except DomainError as exc:
                         show_error(exc)
@@ -310,7 +370,9 @@ def _render_painel_os(user: Usuario) -> None:
 
                 fc4, fc5 = st.columns(2)
                 liquidar = fc4.checkbox(
-                    "Recebido à vista agora (lança direto no Fluxo de Caixa)", value=True
+                    "Recebido à vista agora (somente 1x)",
+                    value=True,
+                    help="Lança o recebimento imediatamente no Fluxo de Caixa (válido apenas quando Parcelas = 1).",
                 )
                 c_map = {f"{c.nome} ({c.tipo})": c.id for c in contas_fin}
                 conta_lbl = fc5.selectbox("Conta para Recebimento", list(c_map.keys()))

@@ -5,6 +5,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from src.models.base import StatusVenda
 from src.models.vendas import Venda, VendaItem
 
 
@@ -27,7 +28,12 @@ class VendaRepository:
         return self.session.scalar(stmt)
 
     def get_venda_by_os(self, os_id: int) -> Venda | None:
-        return self.session.scalar(select(Venda).where(Venda.os_id == os_id))
+        return self.session.scalar(
+            select(Venda).where(
+                Venda.os_id == os_id,
+                Venda.status != StatusVenda.CANCELADA.value,
+            )
+        )
 
     def list_vendas(
         self,

@@ -224,6 +224,21 @@ class OSService:
         self._recalcular_totais(os_obj)
         return item
 
+    def remover_servico(self, actor: Usuario, *, os_id: int, os_servico_id: int) -> None:
+        require_write(actor)
+        os_obj = self.repo.get_os(os_id)
+        if os_obj is None:
+            raise EntidadeNaoEncontradaError("Ordem de Serviço não encontrada.")
+        self._garantir_editavel(os_obj)
+
+        alvo = next((s for s in os_obj.servicos if s.id == os_servico_id), None)
+        if alvo is None:
+            raise EntidadeNaoEncontradaError("Serviço não encontrado na OS.")
+
+        os_obj.servicos.remove(alvo)
+        self.session.delete(alvo)
+        self._recalcular_totais(os_obj)
+
     def adicionar_peca(
         self,
         actor: Usuario,

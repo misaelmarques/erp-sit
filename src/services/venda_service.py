@@ -335,17 +335,25 @@ class VendaService:
 
         if venda.os_id is not None:
             os_obj = self.os_repo.get_os(venda.os_id)
-            if os_obj is not None and os_obj.status == StatusOS.FATURADA.value:
-                os_obj.status = StatusOS.CONCLUIDA.value
-                os_obj.historico.append(
-                    OSHistorico(
-                        os_id=os_obj.id,
-                        status_anterior=StatusOS.FATURADA.value,
-                        status_novo=StatusOS.CONCLUIDA.value,
-                        observacao=f"Faturamento {venda.numero} cancelado: {motivo or 'Estorno'}",
-                        usuario_id=actor.id,
+            if os_obj is not None:
+                if os_obj.status == StatusOS.FATURADA.value:
+                    os_obj.status = StatusOS.CONCLUIDA.value
+                    os_obj.historico.append(
+                        OSHistorico(
+                            os_id=os_obj.id,
+                            status_anterior=StatusOS.FATURADA.value,
+                            status_novo=StatusOS.CONCLUIDA.value,
+                            observacao=f"Faturamento {venda.numero} cancelado: {motivo or 'Estorno'}",
+                            usuario_id=actor.id,
+                        )
                     )
-                )
+                marcador = f"[Estorno da {os_obj.numero}]"
+                obs_atual = (venda.observacoes or "").strip()
+                if marcador not in obs_atual:
+                    venda.observacoes = (
+                        f"{obs_atual} {marcador}".strip() if obs_atual else marcador
+                    )
+            venda.os_id = None
 
         venda.status = StatusVenda.CANCELADA.value
         self.session.flush()

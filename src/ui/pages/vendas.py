@@ -328,9 +328,8 @@ def _render_nova_venda(user: Usuario) -> None:
                     st.session_state["venda_carrinho"].pop(idx)
                 st.rerun()
 
-            q_val.markdown(
-                f"<div style='text-align:center; font-weight:700;'>{item['quantidade']}</div>",
-                unsafe_allow_html=True,
+            q_val.html(
+                f'<div style="text-align:center; font-weight:700;">{item["quantidade"]}</div>'
             )
 
             if q_inc.button(
@@ -385,7 +384,7 @@ def _render_nova_venda(user: Usuario) -> None:
         liquidar = r2c2.checkbox(
             "Recebido à vista",
             value=True,
-            help="Lança o recebimento imediatamente no Fluxo de Caixa",
+            help="Lança o recebimento imediatamente no Fluxo de Caixa (válido para vendas faturadas em 1x).",
         )
         conta_lbl = r2c3.selectbox("Conta para Recebimento", list(c_map.keys()))
 
